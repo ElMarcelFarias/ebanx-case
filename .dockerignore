@@ -1,0 +1,8 @@
+vendor/
+.git/
+.gitignore
+.dockerignore
+README.md
+.phpunit.cache/
+.phpunit.result.cache
+.env
