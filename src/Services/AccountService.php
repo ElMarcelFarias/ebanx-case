@@ -58,6 +58,37 @@ final readonly class AccountService
         return $updated;
     }
 
+    /**
+     * Saque na origem + depósito no destino, com a mesma assimetria das duas
+     * operações: a origem precisa existir, o destino é aberto se não existir.
+     *
+     * A atomicidade não vem de rollback: os dois save() acontecem depois dos
+     * dois cálculos. Se o withdraw estourar, o fluxo nunca chega a gravar, e
+     * como a Account é imutável não há nada parcialmente alterado.
+     *
+     * Pela mesma razão, uma origem inexistente não deixa o destino criado
+     * Account::open() só devolve um objeto, e quem cria a conta de
+     * fato é o save() lá embaixo, que nunca é alcançado.
+     *
+     * @return array{origin: Account, destination: Account}
+     */
+    public function transfer(string $originId, string $destinationId, int $amount): array
+    {
+        $origin = $this->repository->find($originId)
+            ?? throw new AccountNotFoundException($originId);
+
+        $destination = $this->repository->find($destinationId)
+            ?? Account::open($destinationId);
+
+        $updatedOrigin = $origin->withdraw($amount);
+        $updatedDestination = $destination->deposit($amount);
+
+        $this->repository->save($updatedOrigin);
+        $this->repository->save($updatedDestination);
+
+        return ['origin' => $updatedOrigin, 'destination' => $updatedDestination];
+    }
+
     public function reset(): void
     {
         $this->repository->reset();
