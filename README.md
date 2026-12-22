@@ -4,7 +4,7 @@ API HTTP para depósito, saque e transferência entre contas, com estado mantido
 **em memória**. Feita em PHP 8.3 sobre [ReactPHP](https://reactphp.org/), sem
 framework e sem banco de dados.
 
-- **Testes:** 115 (101 unitários + 14 end-to-end)
+- **Testes:** 118 (104 unitários + 14 end-to-end)
 - **Análise estática:** PHPStan no nível `max`
 
 ---
@@ -36,6 +36,22 @@ curl -X POST localhost:8080/event \
   -d '{"type":"deposit","destination":"100","amount":10}'
 curl "localhost:8080/balance?account_id=100"
 ```
+
+## Documentação interativa
+
+Com a API no ar, `http://localhost:8080/docs` abre a especificação OpenAPI no
+Swagger UI, com exemplos prontos para as três operações e o botão **Try it
+out** para disparar as requisições do próprio navegador.
+
+O arquivo é o [`openapi.yaml`](openapi.yaml) da raiz, servido também em
+`/openapi.yaml` — dá para importar em Insomnia, Postman ou Bruno sem subir o
+servidor.
+
+Duas rotas de leitura (`GET /docs` e `GET /openapi.yaml`) foram acrescentadas
+para isso. Elas não fazem parte do contrato do desafio e não tocam no estado:
+o controller que as atende só lê arquivo e não conhece o `AccountService`.
+A página carrega o Swagger UI de uma CDN, então precisa de internet; a API em
+si funciona offline.
 
 ## Como testar
 
@@ -116,6 +132,7 @@ src/
   Http/ErrorHandler.php                 exceção → status HTTP
   Http/Requests/EventRequest.php        validação do payload
   Http/Controllers/                     uma classe por rota
+openapi.yaml                            especificação servida em /docs
 tests/Unit/                             entidade, repositório, service e HTTP
 tests/E2E/ApiFlowTest.php               a API por HTTP real
 ```

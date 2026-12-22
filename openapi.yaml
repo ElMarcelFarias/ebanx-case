@@ -1,0 +1,211 @@
+openapi: 3.0.3
+
+info:
+  title: API de contas em memória
+  version: "1.0.0"
+  description: |
+    Depósito, saque e transferência entre contas, com estado mantido em
+    memória. Reiniciar o processo zera tudo.
+
+    Todo erro responde com o corpo `0`, em texto puro. O `id` da conta é
+    sempre string na resposta, mesmo quando chega como número.
+
+    A ordem das validações é: formato do payload (400) → origem existe
+    (404) → saldo (400).
+
+servers:
+  - url: /
+    description: O próprio servidor que está servindo esta página
+
+tags:
+  - name: Estado
+  - name: Consulta
+  - name: Operações
+
+paths:
+  /reset:
+    post:
+      tags: [Estado]
+      summary: Apaga todas as contas
+      description: Idempotente — chamar com o estado já vazio também responde 200.
+      responses:
+        "200":
+          description: Estado apagado
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: OK
+
+  /balance:
+    get:
+      tags: [Consulta]
+      summary: Saldo de uma conta
+      description: |
+        Não tem efeito colateral: consultar uma conta inexistente **não** a
+        cria. O corpo é só o número, não um objeto JSON.
+      parameters:
+        - name: account_id
+          in: query
+          required: true
+          schema:
+            type: string
+          example: "100"
+      responses:
+        "200":
+          description: Saldo da conta
+          content:
+            text/plain:
+              schema:
+                type: integer
+                example: 20
+        "404":
+          $ref: "#/components/responses/Erro"
+
+  /event:
+    post:
+      tags: [Operações]
+      summary: Depósito, saque ou transferência
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: "#/components/schemas/Deposito"
+                - $ref: "#/components/schemas/Saque"
+                - $ref: "#/components/schemas/Transferencia"
+            examples:
+              deposito:
+                summary: Depósito (cria a conta se não existir)
+                value:
+                  type: deposit
+                  destination: "100"
+                  amount: 10
+              saque:
+                summary: Saque (a origem precisa existir)
+                value:
+                  type: withdraw
+                  origin: "100"
+                  amount: 5
+              transferencia:
+                summary: Transferência (cria o destino se não existir)
+                value:
+                  type: transfer
+                  origin: "100"
+                  destination: "300"
+                  amount: 15
+      responses:
+        "201":
+          description: Operação concluída
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  origin:
+                    $ref: "#/components/schemas/Conta"
+                  destination:
+                    $ref: "#/components/schemas/Conta"
+              examples:
+                deposito:
+                  value:
+                    destination: { id: "100", balance: 10 }
+                saque:
+                  value:
+                    origin: { id: "100", balance: 15 }
+                transferencia:
+                  value:
+                    origin: { id: "100", balance: 0 }
+                    destination: { id: "300", balance: 15 }
+        "400":
+          description: |
+            Payload inválido (`type` desconhecido, campo obrigatório ausente,
+            JSON malformado, `amount` ausente/zero/negativo/decimal/string,
+            origem igual ao destino) ou saldo insuficiente. Nenhum saldo muda.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: "0"
+        "404":
+          description: A origem do saque ou da transferência não existe. Nada é criado.
+          content:
+            text/plain:
+              schema:
+                type: string
+                example: "0"
+
+components:
+  responses:
+    Erro:
+      description: Conta não encontrada
+      content:
+        text/plain:
+          schema:
+            type: string
+            example: "0"
+
+  schemas:
+    Conta:
+      type: object
+      required: [id, balance]
+      properties:
+        id:
+          type: string
+          example: "100"
+        balance:
+          type: integer
+          example: 10
+
+    Deposito:
+      type: object
+      required: [type, destination, amount]
+      properties:
+        type:
+          type: string
+          enum: [deposit]
+        destination:
+          type: string
+          description: Aceita número; a resposta devolve sempre string.
+          example: "100"
+        amount:
+          $ref: "#/components/schemas/Valor"
+
+    Saque:
+      type: object
+      required: [type, origin, amount]
+      properties:
+        type:
+          type: string
+          enum: [withdraw]
+        origin:
+          type: string
+          example: "100"
+        amount:
+          $ref: "#/components/schemas/Valor"
+
+    Transferencia:
+      type: object
+      required: [type, origin, destination, amount]
+      properties:
+        type:
+          type: string
+          enum: [transfer]
+        origin:
+          type: string
+          example: "100"
+        destination:
+          type: string
+          description: Precisa ser diferente da origem.
+          example: "300"
+        amount:
+          $ref: "#/components/schemas/Valor"
+
+    Valor:
+      type: integer
+      minimum: 1
+      description: |
+        Só inteiro. Decimal (`10.5`), string (`"10"`), zero e negativo
+        respondem 400.
+      example: 10

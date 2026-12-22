@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http;
 
 use App\Http\Controllers\BalanceController;
+use App\Http\Controllers\DocsController;
 use App\Http\Controllers\EventController;
 use App\Http\Controllers\ResetController;
 use App\Repositories\AccountRepository;
@@ -22,6 +23,8 @@ final readonly class App
 
     private EventController $event;
 
+    private DocsController $docs;
+
     private ErrorHandler $errorHandler;
 
     public function __construct(AccountRepository $repository)
@@ -31,6 +34,7 @@ final readonly class App
         $this->reset = new ResetController($service);
         $this->balance = new BalanceController($service);
         $this->event = new EventController($service);
+        $this->docs = new DocsController(dirname(__DIR__, 2) . '/openapi.yaml');
         $this->errorHandler = new ErrorHandler();
     }
 
@@ -43,6 +47,10 @@ final readonly class App
                 ['POST', '/reset'] => $this->reset->handle(),
                 ['GET', '/balance'] => $this->balance->handle($request),
                 ['POST', '/event'] => $this->event->handle($request),
+
+                // Fora do contrato do desafio: documentação interativa.
+                ['GET', '/docs'] => $this->docs->page(),
+                ['GET', '/openapi.yaml'] => $this->docs->spec(),
 
                 default => Response::plaintext('0')->withStatus(404),
             };
