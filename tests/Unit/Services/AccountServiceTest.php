@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Unit\Services;
 
 use App\Exceptions\AccountNotFoundException;
+use App\Exceptions\InsufficientFundsException;
 use App\Exceptions\InvalidAmountException;
 use App\Repositories\InMemoryAccountRepository;
 use App\Services\AccountService;
@@ -127,6 +128,87 @@ final class AccountServiceTest extends TestCase
         }
 
         self::assertSame(10, $this->service->balance('100'));
+    }
+
+    public function test_withdraw_subtracts_and_persists(): void
+    {
+        $this->service->deposit('100', 20);
+
+        $account = $this->service->withdraw('100', 5);
+
+        self::assertSame(15, $account->balance);
+
+        $stored = $this->repository->find('100');
+
+        self::assertNotNull($stored);
+        self::assertSame(15, $stored->balance);
+    }
+
+    /**
+     * R13: ao contrário do depósito, o saque não abre conta. O passo 6 do
+     * ipkiss depende de a conta 200 continuar inexistente depois disso.
+     */
+    public function test_withdraw_fails_for_an_unknown_account_without_creating_it(): void
+    {
+        try {
+            $this->service->withdraw('200', 10);
+            self::fail('Expected AccountNotFoundException.');
+        } catch (AccountNotFoundException) {
+        }
+
+        self::assertNull($this->repository->find('200'));
+    }
+
+    public function test_withdraw_above_the_balance_leaves_the_account_untouched(): void
+    {
+        $this->service->deposit('100', 10);
+
+        try {
+            $this->service->withdraw('100', 11);
+            self::fail('Expected InsufficientFundsException.');
+        } catch (InsufficientFundsException) {
+        }
+
+        self::assertSame(10, $this->service->balance('100'));
+    }
+
+    /**
+     * R16: sacar exatamente o saldo é permitido e a conta continua existindo
+     * com 0. É o que o cenário 8 do ipkiss exige da origem da transferência.
+     */
+    public function test_withdrawing_the_entire_balance_leaves_the_account_at_zero(): void
+    {
+        $this->service->deposit('100', 15);
+
+        $account = $this->service->withdraw('100', 15);
+
+        self::assertSame(0, $account->balance);
+        self::assertSame(0, $this->service->balance('100'));
+        self::assertNotNull($this->repository->find('100'));
+    }
+
+    public function test_withdraw_with_an_invalid_amount_keeps_the_balance(): void
+    {
+        $this->service->deposit('100', 10);
+
+        try {
+            $this->service->withdraw('100', 0);
+            self::fail('Expected InvalidAmountException.');
+        } catch (InvalidAmountException) {
+        }
+
+        self::assertSame(10, $this->service->balance('100'));
+    }
+
+    /**
+     * R23: a conta é procurada antes de qualquer checagem de saldo, então
+     * conta inexistente (404) vence saldo insuficiente (400).
+     */
+    public function test_unknown_account_is_reported_before_insufficient_funds(): void
+    {
+        $this->expectException(AccountNotFoundException::class);
+
+        $this->service->withdraw('200', 999);
     }
 
     public function test_reset_removes_every_account(): void
