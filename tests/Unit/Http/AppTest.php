@@ -182,6 +182,38 @@ final class AppTest extends TestCase
         self::assertSame(404, $this->get($method, $path)->getStatusCode());
     }
 
+    public function test_the_docs_page_is_served(): void
+    {
+        $response = $this->get('GET', '/docs');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertStringContainsString('text/html', $response->getHeaderLine('Content-Type'));
+        self::assertStringContainsString('/openapi.yaml', (string) $response->getBody());
+    }
+
+    public function test_the_openapi_spec_is_served(): void
+    {
+        $response = $this->get('GET', '/openapi.yaml');
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('application/yaml', $response->getHeaderLine('Content-Type'));
+        self::assertStringStartsWith('openapi:', (string) $response->getBody());
+    }
+
+    /**
+     * A documentação é só leitura de arquivo: não pode alterar o estado nem
+     * interferir no contrato.
+     */
+    public function test_the_docs_routes_do_not_touch_the_state(): void
+    {
+        $this->event(['type' => 'deposit', 'destination' => '100', 'amount' => 10]);
+
+        $this->get('GET', '/docs');
+        $this->get('GET', '/openapi.yaml');
+
+        self::assertSame('10', (string) $this->get('GET', '/balance?account_id=100')->getBody());
+    }
+
     public function test_the_ipkiss_scenario(): void
     {
         self::assertSame('OK', (string) $this->get('POST', '/reset')->getBody());
