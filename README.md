@@ -4,7 +4,6 @@ API HTTP para depósito, saque e transferência entre contas, com estado mantido
 **em memória**. Feita em PHP 8.3 sobre [ReactPHP](https://reactphp.org/), sem
 framework e sem banco de dados.
 
-- **URL pública:** _a definir_
 - **Testes:** 115 (101 unitários + 14 end-to-end)
 - **Análise estática:** PHPStan no nível `max`
 
