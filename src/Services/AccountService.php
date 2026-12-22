@@ -40,6 +40,24 @@ final readonly class AccountService
         return $updated;
     }
 
+    /**
+     * O oposto do depósito: tirar dinheiro de uma conta inexistente é erro,
+     * e a conta não é criada. A checagem de saldo fica na Account e acontece
+     * depois da busca, então conta inexistente (404) vem antes de saldo
+     * insuficiente (400).
+     */
+    public function withdraw(string $id, int $amount): Account
+    {
+        $account = $this->repository->find($id)
+            ?? throw new AccountNotFoundException($id);
+
+        $updated = $account->withdraw($amount);
+
+        $this->repository->save($updated);
+
+        return $updated;
+    }
+
     public function reset(): void
     {
         $this->repository->reset();
