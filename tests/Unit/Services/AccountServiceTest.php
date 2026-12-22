@@ -211,6 +211,114 @@ final class AccountServiceTest extends TestCase
         $this->service->withdraw('200', 999);
     }
 
+    public function test_transfer_moves_money_between_both_accounts(): void
+    {
+        $this->service->deposit('100', 20);
+        $this->service->deposit('300', 5);
+
+        $this->service->transfer('100', '300', 15);
+
+        self::assertSame(5, $this->service->balance('100'));
+        self::assertSame(20, $this->service->balance('300'));
+    }
+
+    public function test_transfer_returns_both_accounts_with_their_final_balances(): void
+    {
+        $this->service->deposit('100', 20);
+
+        $result = $this->service->transfer('100', '300', 15);
+
+        self::assertSame('100', $result['origin']->id);
+        self::assertSame(5, $result['origin']->balance);
+        self::assertSame('300', $result['destination']->id);
+        self::assertSame(15, $result['destination']->balance);
+    }
+
+    public function test_transfer_opens_a_destination_that_does_not_exist(): void
+    {
+        $this->service->deposit('100', 20);
+
+        $this->service->transfer('100', '300', 15);
+
+        $destination = $this->repository->find('300');
+
+        self::assertNotNull($destination);
+        self::assertSame(15, $destination->balance);
+    }
+
+    public function test_transfer_from_an_unknown_origin_does_not_create_the_destination(): void
+    {
+        try {
+            $this->service->transfer('200', '300', 15);
+            self::fail('Expected AccountNotFoundException.');
+        } catch (AccountNotFoundException) {
+        }
+
+        self::assertNull($this->repository->find('200'));
+        self::assertNull($this->repository->find('300'));
+    }
+
+    public function test_transfer_above_the_balance_leaves_both_accounts_untouched(): void
+    {
+        $this->service->deposit('100', 10);
+        $this->service->deposit('300', 5);
+
+        try {
+            $this->service->transfer('100', '300', 11);
+            self::fail('Expected InsufficientFundsException.');
+        } catch (InsufficientFundsException) {
+        }
+
+        self::assertSame(10, $this->service->balance('100'));
+        self::assertSame(5, $this->service->balance('300'));
+    }
+
+    public function test_a_failed_transfer_does_not_create_the_destination(): void
+    {
+        $this->service->deposit('100', 10);
+
+        try {
+            $this->service->transfer('100', '300', 11);
+            self::fail('Expected InsufficientFundsException.');
+        } catch (InsufficientFundsException) {
+        }
+
+        self::assertNull($this->repository->find('300'));
+    }
+
+    public function test_transferring_the_entire_balance_leaves_the_origin_at_zero(): void
+    {
+        $this->service->deposit('100', 15);
+
+        $result = $this->service->transfer('100', '300', 15);
+
+        self::assertSame(0, $result['origin']->balance);
+        self::assertSame(15, $result['destination']->balance);
+        self::assertSame(0, $this->service->balance('100'));
+        self::assertNotNull($this->repository->find('100'));
+    }
+
+    public function test_transfer_with_an_invalid_amount_moves_nothing(): void
+    {
+        $this->service->deposit('100', 10);
+
+        try {
+            $this->service->transfer('100', '300', 0);
+            self::fail('Expected InvalidAmountException.');
+        } catch (InvalidAmountException) {
+        }
+
+        self::assertSame(10, $this->service->balance('100'));
+        self::assertNull($this->repository->find('300'));
+    }
+
+    public function test_unknown_origin_is_reported_before_insufficient_funds_on_transfer(): void
+    {
+        $this->expectException(AccountNotFoundException::class);
+
+        $this->service->transfer('200', '300', 999);
+    }
+
     public function test_reset_removes_every_account(): void
     {
         $this->service->deposit('100', 10);
